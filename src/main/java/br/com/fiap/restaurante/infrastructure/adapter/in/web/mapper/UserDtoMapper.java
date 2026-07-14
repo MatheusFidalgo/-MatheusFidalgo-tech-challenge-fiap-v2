@@ -2,6 +2,7 @@ package br.com.fiap.restaurante.infrastructure.adapter.in.web.mapper;
 
 import br.com.fiap.restaurante.domain.model.Address;
 import br.com.fiap.restaurante.domain.model.User;
+import br.com.fiap.restaurante.domain.model.UserType;
 import br.com.fiap.restaurante.domain.port.in.CreateUserCommand;
 import br.com.fiap.restaurante.domain.port.in.UpdateUserCommand;
 import br.com.fiap.restaurante.infrastructure.adapter.in.web.dto.*;
@@ -15,7 +16,7 @@ public class UserDtoMapper {
     public CreateUserCommand toCommand(CreateUserRequest req) {
         return new CreateUserCommand(
                 req.name(), req.email(), req.login(), req.password(),
-                toDomain(req.address()), req.type()
+                toDomain(req.address()), req.userTypeId()
         );
     }
 
@@ -32,10 +33,15 @@ public class UserDtoMapper {
                 user.getName(),
                 user.getEmail(),
                 user.getLogin(),
-                user.getType(),
+                toTypeResponse(user.getType()),
                 user.getLastUpdatedAt(),
                 toDto(user.getAddress())
         );
+    }
+
+    private UserTypeResponse toTypeResponse(UserType type) {
+        if (type == null) return null;
+        return new UserTypeResponse(type.getId(), type.getName());
     }
 
     private Address toDomain(AddressDto dto) {

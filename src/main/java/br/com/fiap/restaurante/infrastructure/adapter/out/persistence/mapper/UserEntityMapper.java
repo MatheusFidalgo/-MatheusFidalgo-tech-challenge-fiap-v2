@@ -2,12 +2,13 @@ package br.com.fiap.restaurante.infrastructure.adapter.out.persistence.mapper;
 
 import br.com.fiap.restaurante.domain.model.Address;
 import br.com.fiap.restaurante.domain.model.User;
+import br.com.fiap.restaurante.domain.model.UserType;
 import br.com.fiap.restaurante.infrastructure.adapter.out.persistence.entity.AddressEmbeddable;
 import br.com.fiap.restaurante.infrastructure.adapter.out.persistence.entity.UserEntity;
+import br.com.fiap.restaurante.infrastructure.adapter.out.persistence.entity.UserTypeEntity;
 
 /**
- * Converte entre dominio (User/Address) e entidade JPA (UserEntity/AddressEmbeddable).
- * Mantem o dominio livre de anotacoes ORM.
+ * Converte entre dominio (User/Address/UserType) e entidade JPA.
  */
 public class UserEntityMapper {
 
@@ -19,7 +20,7 @@ public class UserEntityMapper {
         entity.setLogin(user.getLogin());
         entity.setPassword(user.getPassword());
         entity.setLastUpdatedAt(user.getLastUpdatedAt());
-        entity.setType(user.getType());
+        entity.setType(toTypeEntity(user.getType()));
         entity.setAddress(toEmbeddable(user.getAddress()));
         return entity;
     }
@@ -33,8 +34,18 @@ public class UserEntityMapper {
                 entity.getPassword(),
                 entity.getLastUpdatedAt(),
                 toDomain(entity.getAddress()),
-                entity.getType()
+                toTypeDomain(entity.getType())
         );
+    }
+
+    private UserTypeEntity toTypeEntity(UserType type) {
+        if (type == null) return null;
+        return new UserTypeEntity(type.getId(), type.getName());
+    }
+
+    private UserType toTypeDomain(UserTypeEntity entity) {
+        if (entity == null) return null;
+        return new UserType(entity.getId(), entity.getName());
     }
 
     private AddressEmbeddable toEmbeddable(Address a) {

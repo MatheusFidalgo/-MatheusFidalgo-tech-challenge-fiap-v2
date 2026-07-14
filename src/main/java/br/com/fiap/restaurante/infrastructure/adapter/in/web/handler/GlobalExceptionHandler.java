@@ -3,7 +3,11 @@ package br.com.fiap.restaurante.infrastructure.adapter.in.web.handler;
 import br.com.fiap.restaurante.domain.exception.EmailAlreadyExistsException;
 import br.com.fiap.restaurante.domain.exception.InvalidCredentialsException;
 import br.com.fiap.restaurante.domain.exception.InvalidPasswordException;
+import br.com.fiap.restaurante.domain.exception.MenuItemNotFoundException;
+import br.com.fiap.restaurante.domain.exception.RestaurantNotFoundException;
 import br.com.fiap.restaurante.domain.exception.UserNotFoundException;
+import br.com.fiap.restaurante.domain.exception.UserTypeAlreadyExistsException;
+import br.com.fiap.restaurante.domain.exception.UserTypeNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -26,24 +30,46 @@ public class GlobalExceptionHandler {
 
     private static final URI BASE_URI = URI.create("https://restaurante-api/errors");
 
+    // ---- 409 Conflito ----
     @ExceptionHandler(EmailAlreadyExistsException.class)
     public ResponseEntity<ProblemDetail> handleEmailAlreadyExists(EmailAlreadyExistsException ex) {
-        ProblemDetail pd = build(HttpStatus.CONFLICT, "Conflito", ex.getMessage(), "/email-conflict");
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+        return conflict(ex.getMessage(), "/email-conflict");
     }
 
+    @ExceptionHandler(UserTypeAlreadyExistsException.class)
+    public ResponseEntity<ProblemDetail> handleUserTypeExists(UserTypeAlreadyExistsException ex) {
+        return conflict(ex.getMessage(), "/user-type-conflict");
+    }
+
+    // ---- 404 Nao encontrado ----
     @ExceptionHandler(UserNotFoundException.class)
-    public ResponseEntity<ProblemDetail> handleNotFound(UserNotFoundException ex) {
-        ProblemDetail pd = build(HttpStatus.NOT_FOUND, "Usuario nao encontrado", ex.getMessage(), "/user-not-found");
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+    public ResponseEntity<ProblemDetail> handleUserNotFound(UserNotFoundException ex) {
+        return notFound("Usuario nao encontrado", ex.getMessage(), "/user-not-found");
     }
 
+    @ExceptionHandler(UserTypeNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleUserTypeNotFound(UserTypeNotFoundException ex) {
+        return notFound("Tipo de usuario nao encontrado", ex.getMessage(), "/user-type-not-found");
+    }
+
+    @ExceptionHandler(RestaurantNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleRestaurantNotFound(RestaurantNotFoundException ex) {
+        return notFound("Restaurante nao encontrado", ex.getMessage(), "/restaurant-not-found");
+    }
+
+    @ExceptionHandler(MenuItemNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleMenuItemNotFound(MenuItemNotFoundException ex) {
+        return notFound("Item de cardapio nao encontrado", ex.getMessage(), "/menu-item-not-found");
+    }
+
+    // ---- 401 ----
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ProblemDetail> handleInvalidCredentials(InvalidCredentialsException ex) {
         ProblemDetail pd = build(HttpStatus.UNAUTHORIZED, "Nao autorizado", ex.getMessage(), "/invalid-credentials");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(pd);
     }
 
+    // ---- 400 ----
     @ExceptionHandler(InvalidPasswordException.class)
     public ResponseEntity<ProblemDetail> handleInvalidPassword(InvalidPasswordException ex) {
         ProblemDetail pd = build(HttpStatus.BAD_REQUEST, "Senha invalida", ex.getMessage(), "/invalid-password");
@@ -66,6 +92,16 @@ public class GlobalExceptionHandler {
         ProblemDetail pd = build(HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno",
                 "Ocorreu um erro inesperado: " + ex.getMessage(), "/internal");
         return ResponseEntity.internalServerError().body(pd);
+    }
+
+    private ResponseEntity<ProblemDetail> conflict(String detail, String typeSuffix) {
+        ProblemDetail pd = build(HttpStatus.CONFLICT, "Conflito", detail, typeSuffix);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
+    }
+
+    private ResponseEntity<ProblemDetail> notFound(String title, String detail, String typeSuffix) {
+        ProblemDetail pd = build(HttpStatus.NOT_FOUND, title, detail, typeSuffix);
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
     }
 
     private ProblemDetail build(HttpStatus status, String title, String detail, String typeSuffix) {

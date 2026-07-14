@@ -31,6 +31,7 @@ public class UserController {
     private final DeleteUserUseCase deleteUserUseCase;
     private final ChangePasswordUseCase changePasswordUseCase;
     private final FindUserUseCase findUserUseCase;
+    private final AssignUserTypeUseCase assignUserTypeUseCase;
     private final UserDtoMapper mapper;
 
     public UserController(CreateUserUseCase createUserUseCase,
@@ -38,24 +39,23 @@ public class UserController {
                           DeleteUserUseCase deleteUserUseCase,
                           ChangePasswordUseCase changePasswordUseCase,
                           FindUserUseCase findUserUseCase,
+                          AssignUserTypeUseCase assignUserTypeUseCase,
                           UserDtoMapper mapper) {
         this.createUserUseCase = createUserUseCase;
         this.updateUserUseCase = updateUserUseCase;
         this.deleteUserUseCase = deleteUserUseCase;
         this.changePasswordUseCase = changePasswordUseCase;
         this.findUserUseCase = findUserUseCase;
+        this.assignUserTypeUseCase = assignUserTypeUseCase;
         this.mapper = mapper;
     }
 
-    @Operation(summary = "Cadastra um novo usuario (cliente ou dono de restaurante)")
+    @Operation(summary = "Cadastra um novo usuario (informe o id de um tipo de usuario existente)")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Usuario criado",
                     content = @Content(schema = @Schema(implementation = UserResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Dados invalidos",
-                    content = @Content(examples = @ExampleObject(value = """
-                            { "type": "about:blank", "title": "Erro de validacao",
-                              "status": 400, "detail": "Existem campos invalidos",
-                              "errors": [ { "field": "email", "message": "must be a well-formed email address" } ] }"""))),
+            @ApiResponse(responseCode = "400", description = "Dados invalidos"),
+            @ApiResponse(responseCode = "404", description = "Tipo de usuario nao encontrado"),
             @ApiResponse(responseCode = "409", description = "E-mail ja cadastrado",
                     content = @Content(examples = @ExampleObject(value = """
                             { "type": "about:blank", "title": "Conflito",
@@ -69,11 +69,17 @@ public class UserController {
         return ResponseEntity.created(location).body(mapper.toResponse(created));
     }
 
-    @Operation(summary = "Atualiza dados do usuario (NAO altera senha)")
+    @Operation(summary = "Atualiza dados do usuario (NAO altera senha nem tipo)")
     @PutMapping("/{id}")
     public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateUserRequest request) {
         User updated = updateUserUseCase.update(mapper.toCommand(id, request));
         return mapper.toResponse(updated);
+    }
+
+    @Operation(summary = "Associa um tipo de usuario existente ao usuario")
+    @PutMapping("/{id}/type/{typeId}")
+    public UserResponse assignType(@PathVariable UUID id, @PathVariable UUID typeId) {
+        return mapper.toResponse(assignUserTypeUseCase.assignType(id, typeId));
     }
 
     @Operation(summary = "Troca a senha do usuario (endpoint exclusivo)")

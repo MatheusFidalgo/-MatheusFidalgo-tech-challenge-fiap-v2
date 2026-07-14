@@ -36,6 +36,7 @@ public class AuthController {
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         User user = validateLoginUseCase.validate(new LoginCommand(request.login(), request.password()));
-        return LoginResponse.success(user.getId(), user.getName(), user.getType());
+        return LoginResponse.success(user.getId(), user.getName(),
+                user.getType() == null ? null : user.getType().getName());
     }
 }

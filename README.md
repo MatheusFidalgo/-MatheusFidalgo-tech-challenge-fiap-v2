@@ -1,40 +1,55 @@
-# Restaurante API - Fase 1 (FIAP)
+# Restaurante API - Fase 2 (FIAP)
 
-Backend para sistema compartilhado de gestão de restaurantes. Implementado em **Spring Boot 3 + Java 17**, com **PostgreSQL** e **arquitetura hexagonal** (Ports & Adapters).
+Backend para sistema compartilhado de gestão de restaurantes. Implementado em **Spring Boot 3 + Java 17**, com **PostgreSQL**, **arquitetura hexagonal / Clean Architecture** (Ports & Adapters), **Docker Compose** e **testes automatizados com cobertura JaCoCo (meta 80%)**.
+
+> **Fase 2** expande a Fase 1 (cadastro de usuários) adicionando: **CRUD de Tipo de Usuário** (com associação a usuários), **CRUD de Restaurante** e **CRUD de Itens do Cardápio**.
 
 ## Sumário
 
 - [Stack](#stack)
+- [Novidades da Fase 2](#novidades-da-fase-2)
 - [Arquitetura](#arquitetura)
 - [Como executar (Docker)](#como-executar-docker)
+- [Testes e cobertura](#testes-e-cobertura)
 - [Variáveis de ambiente](#variáveis-de-ambiente)
 - [Endpoints](#endpoints)
 - [Swagger / OpenAPI](#swagger--openapi)
 - [Coleção Postman](#coleção-postman)
-- [Estrutura do banco](#estrutura-do-banco)
+- [Modelo de dados](#modelo-de-dados)
 - [Estrutura do projeto](#estrutura-do-projeto)
+- [Decisões de design](#decisões-de-design)
 
 ## Stack
 
 - Java 17, Spring Boot 3.3.x, Spring Data JPA, Bean Validation
-- PostgreSQL 16
+- PostgreSQL 16 (produção/execução) e H2 em memória (testes de integração)
 - springdoc-openapi (Swagger UI)
 - BCrypt para hash de senha (via `spring-security-crypto`, sem Spring Security ativo)
+- JUnit 5, Mockito, Spring MockMvc, JaCoCo
 - Maven + Docker multi-stage build
+
+## Novidades da Fase 2
+
+1. **Tipo de Usuário deixou de ser enum e virou entidade com CRUD.** É possível cadastrar, listar, atualizar e excluir tipos (ex: `Cliente`, `Dono de Restaurante`) e **associá-los a usuários existentes** via endpoint dedicado. Na primeira execução, um _seeder_ cria os tipos padrão `Cliente` e `Dono de Restaurante`.
+2. **CRUD de Restaurante** — nome, endereço, tipo de cozinha, horário de funcionamento e dono (usuário existente, validado).
+3. **CRUD de Itens do Cardápio** — nome, descrição, preço, disponibilidade apenas no restaurante e caminho da foto do prato. Cada item pertence a um restaurante existente (validado).
+4. **Testes** unitários (domínio e services, com Mockito) e de integração (MockMvc + H2), com **JaCoCo** verificando cobertura mínima de 80% de linhas.
 
 ## Arquitetura
 
-Arquitetura **hexagonal** (Ports & Adapters) em três camadas:
+**Clean Architecture / Hexagonal (Ports & Adapters)** em três camadas, mantendo o núcleo livre de framework:
 
-- **`domain/`** — núcleo do negócio. Modelos (`User`, `Address`, `UserType`), exceptions e portas (interfaces de entrada e saída). Sem dependências de framework.
-- **`application/`** — casos de uso. `UserService` implementa todos os use cases orquestrando o domínio.
+- **`domain/`** — núcleo do negócio. Modelos (`User`, `UserType`, `Restaurant`, `MenuItem`, `Address`), exceptions e **portas** (interfaces de entrada `port/in` e saída `port/out`). Sem dependências de Spring/JPA.
+- **`application/`** — casos de uso. `UserService`, `UserTypeService`, `RestaurantService`, `MenuItemService` (POJOs) orquestram o domínio e as portas de saída.
 - **`infrastructure/`** — adapters concretos:
-  - `adapter/in/web/v1/` — REST controllers, DTOs, mapper, exception handler (RFC 7807).
-  - `adapter/out/persistence/` — JPA entity, Spring Data repository, mapper e adapter implementando `UserRepositoryPort`.
+  - `adapter/in/web/v1/` — REST controllers, DTOs, mappers e exception handler (RFC 7807).
+  - `adapter/out/persistence/` — entidades JPA, repositórios Spring Data, mappers e adapters que implementam as `*RepositoryPort`.
   - `adapter/out/security/` — `BCryptPasswordEncoderAdapter` implementando `PasswordEncoderPort`.
-  - `config/` — `BeanConfig` (wiring) e `OpenApiConfig`.
+  - `config/` — `BeanConfig` (wiring manual), `OpenApiConfig` e `DataSeeder`.
 
-Erros são padronizados em **RFC 7807 (ProblemDetail)**. Versionamento da API via prefixo `/api/v1`.
+Erros padronizados em **RFC 7807 (ProblemDetail)**. Versionamento da API por URI (`/api/v1`).
+
+Fluxo de uma requisição: `Controller → DtoMapper → UseCase (Service) → RepositoryPort → PersistenceAdapter → EntityMapper → Spring Data → Postgres`.
 
 ## Como executar (Docker)
 
@@ -48,76 +63,128 @@ cp .env.example .env
 docker compose up --build
 
 # 3. Aguarde o log "Started RestauranteApplication"
-# A API estará disponível em http://localhost:8080
-# Swagger UI:                  http://localhost:8080/swagger-ui.html
-# OpenAPI JSON:                http://localhost:8080/v3/api-docs
+# API:          http://localhost:8080
+# Swagger UI:   http://localhost:8080/swagger-ui.html
+# OpenAPI JSON: http://localhost:8080/v3/api-docs
 
-# Para parar:
+# Parar:
 docker compose down
-
-# Para zerar o banco também:
+# Zerar o banco também:
 docker compose down -v
 ```
 
 ### Executar localmente sem Docker (opcional)
 
 ```bash
-# Suba apenas o Postgres via Docker:
-docker compose up db -d
-
-# Em outro terminal, rode a aplicação:
-./mvnw spring-boot:run    # ou: mvn spring-boot:run
+docker compose up db -d        # sobe só o Postgres
+mvn spring-boot:run            # roda a aplicação
 ```
+
+## Testes e cobertura
+
+```bash
+# Roda todos os testes (unitários + integração) e gera o relatório JaCoCo
+mvn clean test
+
+# Roda os testes e valida a meta de 80% de cobertura de linhas
+mvn clean verify
+
+# Relatório HTML de cobertura:
+# target/site/jacoco/index.html
+```
+
+- **Testes unitários** (`src/test/.../domain/model` e `.../application/service`): modelos de domínio e todos os services isolados com **Mockito**.
+- **Testes de integração** (`src/test/.../integration`): sobem o contexto Spring completo com **H2** (profile `test`) e exercitam os endpoints via **MockMvc** (controllers → services → persistência → banco), incluindo cenários de sucesso e de erro (400/401/404/409). São transacionais (rollback por teste) para garantir isolamento.
+- **JaCoCo**: `prepare-agent` + `report` na fase `test` e `check` (mínimo 0.80 de linhas no bundle) na fase `verify`. Classes de configuração, DTOs, entidades JPA e a classe `main` são excluídas da métrica por serem boilerplate.
 
 ## Variáveis de ambiente
 
-| Variável            | Default                                       | Descrição                       |
-|---------------------|-----------------------------------------------|---------------------------------|
-| `POSTGRES_DB`       | `restaurante`                                 | Nome do banco                   |
-| `POSTGRES_USER`     | `postgres`                                    | Usuário do banco                |
-| `POSTGRES_PASSWORD` | `postgres`                                    | Senha do banco                  |
-| `DB_URL`            | `jdbc:postgresql://db:5432/restaurante`       | URL JDBC (já apontando para o serviço `db` no Compose) |
-| `SERVER_PORT`       | `8080`                                        | Porta HTTP da aplicação         |
+| Variável            | Default                                  | Descrição                       |
+|---------------------|------------------------------------------|---------------------------------|
+| `POSTGRES_DB`       | `restaurante`                            | Nome do banco                   |
+| `POSTGRES_USER`     | `postgres`                               | Usuário do banco                |
+| `POSTGRES_PASSWORD` | `postgres`                               | Senha do banco                  |
+| `DB_URL`            | `jdbc:postgresql://db:5432/restaurante`  | URL JDBC (serviço `db` do Compose) |
+| `SERVER_PORT`       | `8080`                                   | Porta HTTP da aplicação         |
 
 ## Endpoints
 
 Base path: `/api/v1`
 
-| Método | Endpoint                            | Descrição                               |
-|--------|-------------------------------------|-----------------------------------------|
-| POST   | `/api/v1/users`                     | Cadastra usuário (CUSTOMER ou RESTAURANT_OWNER) |
-| GET    | `/api/v1/users`                     | Lista usuários (filtro opcional `?name=`) |
-| GET    | `/api/v1/users/{id}`                | Busca por ID                            |
-| PUT    | `/api/v1/users/{id}`                | **Atualiza dados** (não senha)          |
-| PATCH  | `/api/v1/users/{id}/password`       | **Troca de senha** (endpoint exclusivo) |
-| DELETE | `/api/v1/users/{id}`                | Exclui usuário                          |
-| POST   | `/api/v1/auth/login`                | **Valida login e senha**                |
+### Tipos de Usuário
 
-### Exemplos rápidos (curl)
+| Método | Endpoint                     | Descrição                       |
+|--------|------------------------------|---------------------------------|
+| POST   | `/api/v1/user-types`         | Cadastra tipo de usuário        |
+| GET    | `/api/v1/user-types`         | Lista todos os tipos            |
+| GET    | `/api/v1/user-types/{id}`    | Busca por ID                    |
+| PUT    | `/api/v1/user-types/{id}`    | Atualiza o nome                 |
+| DELETE | `/api/v1/user-types/{id}`    | Exclui tipo                     |
+
+### Usuários
+
+| Método | Endpoint                             | Descrição                                    |
+|--------|--------------------------------------|----------------------------------------------|
+| POST   | `/api/v1/users`                      | Cadastra usuário (informe `userTypeId`)      |
+| GET    | `/api/v1/users`                      | Lista usuários (filtro opcional `?name=`)    |
+| GET    | `/api/v1/users/{id}`                 | Busca por ID                                 |
+| PUT    | `/api/v1/users/{id}`                 | Atualiza dados (não senha/tipo)              |
+| PUT    | `/api/v1/users/{id}/type/{typeId}`   | **Associa um tipo de usuário existente**     |
+| PATCH  | `/api/v1/users/{id}/password`        | Troca de senha (endpoint exclusivo)          |
+| DELETE | `/api/v1/users/{id}`                 | Exclui usuário                               |
+| POST   | `/api/v1/auth/login`                 | Valida login e senha                         |
+
+### Restaurantes
+
+| Método | Endpoint                        | Descrição                                            |
+|--------|---------------------------------|------------------------------------------------------|
+| POST   | `/api/v1/restaurants`           | Cadastra restaurante (informe `ownerId`)             |
+| GET    | `/api/v1/restaurants`           | Lista (filtros opcionais `?name=` ou `?ownerId=`)    |
+| GET    | `/api/v1/restaurants/{id}`      | Busca por ID                                         |
+| PUT    | `/api/v1/restaurants/{id}`      | Atualiza restaurante                                 |
+| DELETE | `/api/v1/restaurants/{id}`      | Exclui restaurante                                   |
+
+### Itens do Cardápio
+
+| Método | Endpoint                        | Descrição                                        |
+|--------|---------------------------------|--------------------------------------------------|
+| POST   | `/api/v1/menu-items`            | Cadastra item (informe `restaurantId`)           |
+| GET    | `/api/v1/menu-items`            | Lista (filtro opcional `?restaurantId=`)         |
+| GET    | `/api/v1/menu-items/{id}`       | Busca por ID                                      |
+| PUT    | `/api/v1/menu-items/{id}`       | Atualiza item                                     |
+| DELETE | `/api/v1/menu-items/{id}`       | Exclui item                                       |
+
+### Exemplo de fluxo (curl)
 
 ```bash
-# Cadastrar
-curl -X POST http://localhost:8080/api/v1/users \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Maria Silva",
-    "email": "maria@email.com",
-    "login": "maria.silva",
-    "password": "senhaSegura123",
-    "type": "CUSTOMER",
-    "address": {
-      "street": "Av. Paulista", "number": "1578", "complement": "Apto 21",
-      "city": "Sao Paulo", "state": "SP", "zipCode": "01310-200"
-    }
-  }'
+# 1. Criar tipo de usuário (ou usar o seed "Dono de Restaurante")
+TYPE_ID=$(curl -s -X POST http://localhost:8080/api/v1/user-types \
+  -H "Content-Type: application/json" -d '{"name":"Dono de Restaurante"}' | jq -r .id)
 
-# Login
-curl -X POST http://localhost:8080/api/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"login":"maria.silva","password":"senhaSegura123"}'
+# 2. Criar usuário dono
+OWNER_ID=$(curl -s -X POST http://localhost:8080/api/v1/users \
+  -H "Content-Type: application/json" -d '{
+    "name":"Joao Dono","email":"joao@email.com","login":"joao.dono",
+    "password":"senhaSegura123","userTypeId":"'"$TYPE_ID"'",
+    "address":{"street":"Av. Paulista","number":"1578","complement":"Apto 21",
+      "city":"Sao Paulo","state":"SP","zipCode":"01310-200"}}' | jq -r .id)
 
-# Buscar por nome
-curl "http://localhost:8080/api/v1/users?name=Maria"
+# 3. Criar restaurante
+REST_ID=$(curl -s -X POST http://localhost:8080/api/v1/restaurants \
+  -H "Content-Type: application/json" -d '{
+    "name":"Cantina da Nona",
+    "address":{"street":"Rua Boa","number":"12","complement":null,
+      "city":"Sao Paulo","state":"SP","zipCode":"01000-000"},
+    "cuisineType":"Italiana","openingHours":"Seg-Sex 11:00-23:00",
+    "ownerId":"'"$OWNER_ID"'"}' | jq -r .id)
+
+# 4. Criar item do cardápio
+curl -X POST http://localhost:8080/api/v1/menu-items \
+  -H "Content-Type: application/json" -d '{
+    "restaurantId":"'"$REST_ID"'","name":"Lasanha a Bolonhesa",
+    "description":"Massa artesanal com molho de tomate e carne moida",
+    "price":49.90,"availableOnlyAtRestaurant":false,
+    "photoPath":"/imagens/pratos/lasanha.jpg"}'
 ```
 
 ### Resposta de erro (RFC 7807)
@@ -128,7 +195,7 @@ curl "http://localhost:8080/api/v1/users?name=Maria"
   "title": "Conflito",
   "status": 409,
   "detail": "E-mail ja cadastrado: maria@email.com",
-  "timestamp": "2026-05-05T12:34:56.789Z"
+  "timestamp": "2026-07-13T12:34:56.789Z"
 }
 ```
 
@@ -137,52 +204,25 @@ curl "http://localhost:8080/api/v1/users?name=Maria"
 - Swagger UI: <http://localhost:8080/swagger-ui.html>
 - Spec JSON: <http://localhost:8080/v3/api-docs>
 
-Cada endpoint tem `@Operation`, `@ApiResponses` e exemplos (`@ExampleObject`) com payloads de sucesso e de erro.
+Os endpoints estão agrupados por _tags_ (Tipos de Usuário, Usuários, Restaurantes, Itens do Cardápio, Autenticação) com `@Operation` e exemplos de payload.
 
 ## Coleção Postman
 
 Arquivo: [`postman/Restaurante-API.postman_collection.json`](postman/Restaurante-API.postman_collection.json)
 
-Contém os cenários:
+A coleção está organizada em pastas (Tipos de Usuário, Usuários, Restaurantes, Itens do Cardápio, Autenticação). As requisições de criação salvam automaticamente os ids em variáveis da coleção (`userTypeId`, `userId`, `ownerId`, `restaurantId`, `menuItemId`), permitindo executar o fluxo completo de ponta a ponta na ordem apresentada.
 
-1. Cadastro válido (cliente)
-2. Cadastro válido (dono de restaurante)
-3. Cadastro inválido — e-mail duplicado
-4. Cadastro inválido — campos obrigatórios
-5. Buscar por ID
-6. Buscar por nome
-7. Listar todos
-8. Atualizar usuário (sucesso)
-9. Atualizar usuário (erro — id inexistente)
-10. Trocar senha (sucesso)
-11. Trocar senha (erro — senha atual incorreta)
-12. Excluir usuário
-13. Validar login (sucesso)
-14. Validar login (erro — credenciais inválidas)
+## Modelo de dados
 
-A primeira requisição salva `userId` automaticamente nas variáveis da coleção, e as demais reutilizam.
+**`user_types`**: `id` (UUID, PK), `name` (varchar 60, UNIQUE).
 
-## Estrutura do banco
+**`users`**: `id` (UUID, PK), `name`, `email` (UNIQUE), `login` (UNIQUE), `password` (hash BCrypt), `last_updated_at`, `user_type_id` (FK → `user_types`), + endereço embutido (`street`, `number`, `complement`, `city`, `state`, `zip_code`).
 
-Tabela `users`:
+**`restaurants`**: `id` (UUID, PK), `name`, `cuisine_type`, `opening_hours`, `owner_id` (UUID → usuário), `last_updated_at`, + endereço embutido.
 
-| Coluna           | Tipo                  | Constraints              |
-|------------------|-----------------------|--------------------------|
-| `id`             | UUID                  | PK                       |
-| `name`           | varchar(120)          | NOT NULL                 |
-| `email`          | varchar(150)          | NOT NULL, **UNIQUE**     |
-| `login`          | varchar(60)           | NOT NULL, UNIQUE         |
-| `password`       | varchar(100)          | NOT NULL (hash BCrypt)   |
-| `last_updated_at`| timestamp             | NOT NULL                 |
-| `type`           | varchar(30)           | NOT NULL (`CUSTOMER` \| `RESTAURANT_OWNER`) |
-| `street`         | varchar               | (Embedded Address)       |
-| `number`         | varchar               |                          |
-| `complement`     | varchar               |                          |
-| `city`           | varchar               |                          |
-| `state`          | varchar               |                          |
-| `zip_code`       | varchar               |                          |
+**`menu_items`**: `id` (UUID, PK), `restaurant_id` (UUID → restaurante), `name`, `description` (varchar 500), `price` (numeric 10,2), `available_only_at_restaurant` (boolean), `photo_path` (varchar 255), `last_updated_at`.
 
-Índice `idx_users_name` em `name` para acelerar busca por nome.
+Associações: `users.user_type_id` é uma FK real para `user_types`. `restaurants.owner_id` e `menu_items.restaurant_id` são referências por id (validadas na camada de aplicação), mantendo os agregados desacoplados conforme a arquitetura hexagonal.
 
 ## Estrutura do projeto
 
@@ -190,27 +230,35 @@ Tabela `users`:
 src/main/java/br/com/fiap/restaurante/
 ├── RestauranteApplication.java
 ├── domain/
-│   ├── model/      User, Address, UserType
-│   ├── exception/  DomainException + 4 subclasses
+│   ├── model/      User, UserType, Restaurant, MenuItem, Address
+│   ├── exception/  DomainException + subclasses (NotFound/AlreadyExists/...)
 │   └── port/
-│       ├── in/     CreateUserUseCase, UpdateUserUseCase, ...
-│       └── out/    UserRepositoryPort, PasswordEncoderPort
+│       ├── in/     *UseCase e *Command (Create/Update/Delete/Find/AssignUserType)
+│       └── out/    UserRepositoryPort, UserTypeRepositoryPort,
+│                   RestaurantRepositoryPort, MenuItemRepositoryPort, PasswordEncoderPort
 ├── application/
-│   └── service/    UserService
+│   └── service/    UserService, UserTypeService, RestaurantService, MenuItemService
 └── infrastructure/
     ├── adapter/
-    │   ├── in/web/    v1/UserController, v1/AuthController, dto/, mapper/, handler/
+    │   ├── in/web/    v1/ (UserController, UserTypeController, RestaurantController,
+    │   │              MenuItemController, AuthController), dto/, mapper/, handler/
     │   └── out/
-    │       ├── persistence/   entity/, repository/, mapper/, UserPersistenceAdapter
+    │       ├── persistence/   entity/, repository/, mapper/, *PersistenceAdapter
     │       └── security/      BCryptPasswordEncoderAdapter
-    └── config/    BeanConfig, OpenApiConfig
+    └── config/    BeanConfig, OpenApiConfig, DataSeeder
+
+src/test/java/br/com/fiap/restaurante/
+├── domain/model/       testes unitários dos modelos
+├── application/service/ testes unitários dos services (Mockito)
+└── integration/        testes de integração (MockMvc + H2)
 ```
 
 ## Decisões de design
 
-- **Hexagonal**: domínio e aplicação ficam livres de Spring/JPA. Trocar PostgreSQL por outro banco é trivial.
-- **`UserType` enum** em vez de herança JPA: mais simples, evita complexidade de strategy `JOINED`/`SINGLE_TABLE` e satisfaz "sistema deve contemplar dois tipos".
-- **`Address` como Value Object/Embeddable**: imutável no domínio, mapeado como `@Embedded` na entidade.
-- **Senha hashada com BCrypt** mesmo sem Spring Security — boa prática mínima.
-- **ProblemDetail (RFC 7807)** em todos os erros, inclusive validação (com lista `errors` por campo).
-- **Versionamento por URI** (`/api/v1`) — simples e explícito.
+- **Clean Architecture / Hexagonal**: domínio e aplicação são POJOs, livres de Spring/JPA; o wiring é feito manualmente em `BeanConfig`. Trocar o banco ou a camada web não afeta o núcleo.
+- **`UserType` como entidade com CRUD** (evolução do enum da Fase 1): atende ao requisito de gerenciar tipos e associá-los a usuários. Um `DataSeeder` popula os tipos padrão na primeira execução.
+- **`Address` como Value Object/Embeddable**: imutável no domínio, `@Embedded` na persistência; reutilizado por usuários e restaurantes.
+- **Associação por id entre agregados** (restaurante↔dono, item↔restaurante), validada nos services — mantém baixo acoplamento e respeita fronteiras de agregado.
+- **Senha com BCrypt** mesmo sem Spring Security ativo.
+- **ProblemDetail (RFC 7807)** em todos os erros, inclusive validação (lista `errors` por campo).
+- **Testes em duas camadas** (unitário + integração) e **JaCoCo** garantindo a meta de cobertura de 80%.

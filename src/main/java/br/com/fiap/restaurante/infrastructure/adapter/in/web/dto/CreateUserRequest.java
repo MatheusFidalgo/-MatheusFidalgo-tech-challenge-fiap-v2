@@ -1,9 +1,10 @@
 package br.com.fiap.restaurante.infrastructure.adapter.in.web.dto;
 
-import br.com.fiap.restaurante.domain.model.UserType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+
+import java.util.UUID;
 
 @Schema(description = "Dados para cadastro de novo usuario")
 public record CreateUserRequest(
@@ -24,9 +25,10 @@ public record CreateUserRequest(
         @NotBlank @Size(min = 6, max = 100)
         String password,
 
-        @Schema(example = "CUSTOMER", allowableValues = {"CUSTOMER", "RESTAURANT_OWNER"})
+        @Schema(description = "Id de um tipo de usuario existente",
+                example = "3fa85f64-5717-4562-b3fc-2c963f66afa6")
         @NotNull
-        UserType type,
+        UUID userTypeId,
 
         @Valid @NotNull
         AddressDto address

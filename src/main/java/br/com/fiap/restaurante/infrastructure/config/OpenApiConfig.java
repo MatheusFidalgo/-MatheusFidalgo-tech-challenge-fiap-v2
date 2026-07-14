@@ -17,11 +17,12 @@ public class OpenApiConfig {
     public OpenAPI restauranteOpenAPI() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("Restaurante API - Fase 1")
+                        .title("Restaurante API - Fase 2")
                         .description("Sistema compartilhado de gestao para restaurantes. " +
-                                "Endpoints de cadastro, atualizacao, busca e validacao de login de usuarios " +
-                                "(clientes e donos de restaurante). Erros padronizados em RFC 7807 (ProblemDetail).")
-                        .version("v1")
+                                "Fase 2: gestao de tipos de usuario (CRUD), cadastro de restaurantes e " +
+                                "itens de cardapio, alem do cadastro de usuarios da Fase 1. " +
+                                "Erros padronizados em RFC 7807 (ProblemDetail).")
+                        .version("v2")
                         .contact(new Contact().name("Equipe FIAP").email("contato@fiap.com.br"))
                         .license(new License().name("MIT")))
                 .servers(List.of(

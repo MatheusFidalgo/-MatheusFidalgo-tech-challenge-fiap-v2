@@ -4,21 +4,20 @@ import br.com.fiap.restaurante.domain.exception.EmailAlreadyExistsException;
 import br.com.fiap.restaurante.domain.exception.InvalidCredentialsException;
 import br.com.fiap.restaurante.domain.exception.InvalidPasswordException;
 import br.com.fiap.restaurante.domain.exception.UserNotFoundException;
+import br.com.fiap.restaurante.domain.exception.UserTypeNotFoundException;
 import br.com.fiap.restaurante.domain.model.User;
 import br.com.fiap.restaurante.domain.model.UserType;
 import br.com.fiap.restaurante.domain.port.in.*;
 import br.com.fiap.restaurante.domain.port.out.PasswordEncoderPort;
 import br.com.fiap.restaurante.domain.port.out.UserRepositoryPort;
+import br.com.fiap.restaurante.domain.port.out.UserTypeRepositoryPort;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Implementa todos os use cases relacionados a usuario.
- * Camada de aplicacao: orquestra dominio e ports de saida.
- *
- * Sem anotacoes Spring nesta camada (POJO). A injecao de dependencias e
- * configurada na camada de infraestrutura (BeanConfig).
+ * Implementa os use cases relacionados a usuario.
+ * Camada de aplicacao: orquestra dominio e ports de saida. POJO, sem Spring.
  */
 public class UserService implements
         CreateUserUseCase,
@@ -26,13 +25,18 @@ public class UserService implements
         DeleteUserUseCase,
         ChangePasswordUseCase,
         FindUserUseCase,
-        ValidateLoginUseCase {
+        ValidateLoginUseCase,
+        AssignUserTypeUseCase {
 
     private final UserRepositoryPort userRepository;
+    private final UserTypeRepositoryPort userTypeRepository;
     private final PasswordEncoderPort passwordEncoder;
 
-    public UserService(UserRepositoryPort userRepository, PasswordEncoderPort passwordEncoder) {
+    public UserService(UserRepositoryPort userRepository,
+                       UserTypeRepositoryPort userTypeRepository,
+                       PasswordEncoderPort passwordEncoder) {
         this.userRepository = userRepository;
+        this.userTypeRepository = userTypeRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -43,11 +47,13 @@ public class UserService implements
         }
         validatePasswordStrength(cmd.password());
 
+        UserType type = userTypeRepository.findById(cmd.userTypeId())
+                .orElseThrow(() -> new UserTypeNotFoundException(cmd.userTypeId()));
+
         String encoded = passwordEncoder.encode(cmd.password());
 
-        User user = (cmd.type() == UserType.CUSTOMER)
-                ? User.customer(cmd.name(), cmd.email(), cmd.login(), encoded, cmd.address())
-                : User.restaurantOwner(cmd.name(), cmd.email(), cmd.login(), encoded, cmd.address());
+        User user = User.create(cmd.name(), cmd.email(), cmd.login(), encoded,
+                cmd.address(), type);
 
         return userRepository.save(user);
     }
@@ -57,13 +63,23 @@ public class UserService implements
         User user = userRepository.findById(cmd.id())
                 .orElseThrow(() -> new UserNotFoundException(cmd.id()));
 
-        // Se mudou o e-mail, garantir unicidade
         if (!user.getEmail().equalsIgnoreCase(cmd.email())
                 && userRepository.existsByEmail(cmd.email())) {
             throw new EmailAlreadyExistsException(cmd.email());
         }
 
         user.updateInfo(cmd.name(), cmd.email(), cmd.login(), cmd.address());
+        return userRepository.save(user);
+    }
+
+    @Override
+    public User assignType(UUID userId, UUID userTypeId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
+        UserType type = userTypeRepository.findById(userTypeId)
+                .orElseThrow(() -> new UserTypeNotFoundException(userTypeId));
+
+        user.assignType(type);
         return userRepository.save(user);
     }
 

@@ -1,6 +1,5 @@
 package br.com.fiap.restaurante.infrastructure.adapter.out.persistence.entity;
 
-import br.com.fiap.restaurante.domain.model.UserType;
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
@@ -39,9 +38,10 @@ public class UserEntity {
     @Column(name = "last_updated_at", nullable = false)
     private LocalDateTime lastUpdatedAt;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
-    private UserType type;
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "user_type_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_users_user_type"))
+    private UserTypeEntity type;
 
     @Embedded
     private AddressEmbeddable address;
@@ -60,8 +60,8 @@ public class UserEntity {
     public void setPassword(String password) { this.password = password; }
     public LocalDateTime getLastUpdatedAt() { return lastUpdatedAt; }
     public void setLastUpdatedAt(LocalDateTime lastUpdatedAt) { this.lastUpdatedAt = lastUpdatedAt; }
-    public UserType getType() { return type; }
-    public void setType(UserType type) { this.type = type; }
+    public UserTypeEntity getType() { return type; }
+    public void setType(UserTypeEntity type) { this.type = type; }
     public AddressEmbeddable getAddress() { return address; }
     public void setAddress(AddressEmbeddable address) { this.address = address; }
 }

@@ -5,10 +5,8 @@ import java.util.UUID;
 
 /**
  * Entidade de dominio que representa um usuario do sistema.
- * Pode ser do tipo CUSTOMER (cliente) ou RESTAURANT_OWNER (dono de restaurante).
- *
- * Inclui factory methods para criar cada tipo de usuario, demonstrando
- * encapsulamento e expressando intencao de forma clara (Tell, Don't Ask).
+ * O tipo do usuario (cliente, dono de restaurante, etc.) e representado
+ * pelo agregado {@link UserType}, cadastravel via CRUD proprio.
  */
 public class User {
 
@@ -36,18 +34,11 @@ public class User {
         this.type = type;
     }
 
-    /** Factory para um cliente. */
-    public static User customer(String name, String email, String login,
-                                String password, Address address) {
+    /** Factory para um novo usuario (senha ja com hash). */
+    public static User create(String name, String email, String login,
+                              String password, Address address, UserType type) {
         return new User(null, name, email, login, password,
-                LocalDateTime.now(), address, UserType.CUSTOMER);
-    }
-
-    /** Factory para um dono de restaurante. */
-    public static User restaurantOwner(String name, String email, String login,
-                                       String password, Address address) {
-        return new User(null, name, email, login, password,
-                LocalDateTime.now(), address, UserType.RESTAURANT_OWNER);
+                LocalDateTime.now(), address, type);
     }
 
     /** Atualiza dados gerais (sem tocar na senha) e marca data de alteracao. */
@@ -56,6 +47,12 @@ public class User {
         this.email = email;
         this.login = login;
         this.address = address;
+        this.lastUpdatedAt = LocalDateTime.now();
+    }
+
+    /** Associa/atualiza o tipo do usuario. */
+    public void assignType(UserType type) {
+        this.type = type;
         this.lastUpdatedAt = LocalDateTime.now();
     }
 

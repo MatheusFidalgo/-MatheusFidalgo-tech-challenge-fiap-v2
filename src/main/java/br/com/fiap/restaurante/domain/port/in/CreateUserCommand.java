@@ -1,10 +1,12 @@
 package br.com.fiap.restaurante.domain.port.in;
 
 import br.com.fiap.restaurante.domain.model.Address;
-import br.com.fiap.restaurante.domain.model.UserType;
+
+import java.util.UUID;
 
 /**
- * Comando para criacao de usuario. Carrega dados crus, sem coupling com DTO de web.
+ * Comando para criacao de usuario. Carrega o id do tipo de usuario (agregado
+ * cadastravel) em vez de um enum fixo.
  */
 public record CreateUserCommand(
         String name,
@@ -12,5 +14,5 @@ public record CreateUserCommand(
         String login,
         String password,
         Address address,
-        UserType type
+        UUID userTypeId
 ) { }
